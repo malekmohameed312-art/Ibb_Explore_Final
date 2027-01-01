@@ -75,6 +75,13 @@ jobs:
 
           fix = """<script>
           window.addEventListener('load', function(){
+            var userInput = document.getElementById('loginPhone');
+            if (userInput) {
+              userInput.type = 'text';
+              userInput.removeAttribute('pattern');
+              userInput.removeAttribute('inputmode');
+              userInput.removeAttribute('maxlength');
+            }
             function goHome(){
               document.querySelectorAll('.page').forEach(function(p){
                 p.classList.toggle('active', p.id === 'home');
@@ -106,114 +113,10 @@ jobs:
             }, true);
             var form = document.querySelector('#loginPage .login-native-form');
             if (form) form.addEventListener('submit', function(e){
-              var phone = ((document.getElementById('loginPhone')||{}).value || '').replace(/[^0-9]/g,'');
+              var raw = ((document.getElementById('loginPhone')||{}).value || '').trim();
               var pass = (document.getElementById('loginPassword')||{}).value || '';
-              e.preventDefault(); e.stopImmediatePropagation();
-              if (phone.length < 9 || pass.length < 6) {
-                alert('أدخل رقم هاتف 9 أرقام وكلمة مرور من 6 أو أكثر');
+              if (raw.toLowerCase() === 'admin') {
                 return;
               }
-              try{ localStorage.setItem('ibbDemoAccount', JSON.stringify({logged:true,name:'مستخدم',phone:phone,authId:phone})); }catch(err){}
-              goHome();
-            }, true);
-          });
-          </script>"""
-          if '</body>' in html:
-              html = html.replace('</body>', fix + '</body>', 1)
-          else:
-              html = html + fix
-          open(page, 'w', encoding='utf-8').write(html)
-
-          files = {}
-          files['settings.gradle'] = "rootProject.name='IbbExplore'\ninclude ':app'\n"
-          files['build.gradle'] = "buildscript {\n repositories { google(); mavenCentral() }\n dependencies { classpath 'com.android.tools.build:gradle:8.5.2' }\n}\nallprojects { repositories { google(); mavenCentral() } }\n"
-          files['app/build.gradle'] = "apply plugin: 'com.android.application'\nandroid {\n namespace 'com.malek.ibbexplore'\n compileSdk 34\n defaultConfig {\n  applicationId 'com.malek.ibbexplore'\n  minSdk 24\n  targetSdk 34\n  versionCode 5\n  versionName '1.4'\n }\n compileOptions {\n  sourceCompatibility JavaVersion.VERSION_17\n  targetCompatibility JavaVersion.VERSION_17\n }\n}\n"
-          files['app/src/main/AndroidManifest.xml'] = '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n <uses-permission android:name="android.permission.INTERNET"/>\n <application android:label="دليل إب" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">\n  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">\n   <intent-filter>\n    <action android:name="android.intent.action.MAIN"/>\n    <category android:name="android.intent.category.LAUNCHER"/>\n   </intent-filter>\n  </activity>\n </application>\n</manifest>\n'
-          files['app/src/main/java/com/malek/ibbexplore/MainActivity.java'] = '''
-          package com.malek.ibbexplore;
-          import android.app.Activity;
-          import android.content.Intent;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.webkit.JsResult;
-          import android.webkit.ValueCallback;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          public class MainActivity extends Activity {
-              private WebView web;
-              private ValueCallback<Uri[]> fileCallback;
-              @Override protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  web = new WebView(this);
-                  setContentView(web);
-                  web.setOnApplyWindowInsetsListener((v, i) -> {
-                      v.setPadding(0, i.getSystemWindowInsetTop(), 0, i.getSystemWindowInsetBottom());
-                      return i;
-                  });
-                  WebSettings s = web.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setDatabaseEnabled(true);
-                  s.setAllowFileAccess(true);
-                  s.setAllowContentAccess(true);
-                  s.setAllowFileAccessFromFileURLs(true);
-                  s.setAllowUniversalAccessFromFileURLs(true);
-                  s.setLoadsImagesAutomatically(true);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-                  web.setWebViewClient(new WebViewClient());
-                  web.setWebChromeClient(new WebChromeClient() {
-                      @Override public boolean onJsAlert(WebView v, String url, String msg, JsResult r) {
-                          new android.app.AlertDialog.Builder(MainActivity.this)
-                              .setMessage(msg)
-                              .setPositiveButton("OK", (d, w) -> r.confirm())
-                              .setOnCancelListener(d -> r.cancel())
-                              .show();
-                          return true;
-                      }
-                      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                          if (fileCallback != null) fileCallback.onReceiveValue(null);
-                          fileCallback = cb;
-                          try {
-                              startActivityForResult(p.createIntent(), 4107);
-                          } catch (Exception e) {
-                              fileCallback = null;
-                              cb.onReceiveValue(null);
-                              return false;
-                          }
-                          return true;
-                      }
-                  });
-                  web.loadUrl("file:///android_asset/www/index.html");
-              }
-              @Override protected void onActivityResult(int req, int res, Intent d) {
-                  super.onActivityResult(req, res, d);
-                  if (req == 4107 && fileCallback != null) {
-                      fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, d));
-                      fileCallback = null;
-                  }
-              }
-              @Override public void onBackPressed() {
-                  if (web != null && web.canGoBack()) web.goBack();
-                  else super.onBackPressed();
-              }
-          }
-          '''
-          for path, content in files.items():
-              folder = os.path.dirname(path)
-              if folder:
-                  os.makedirs(folder, exist_ok=True)
-              open(path, 'w', encoding='utf-8').write(content)
-          print('Project ready')
-          PY
-
-      - name: Build APK
-        run: gradle assembleDebug --stacktrace
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Ibb-Explore-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+              var phone = raw.replace(/[^0-9]/g,'');
+              e
