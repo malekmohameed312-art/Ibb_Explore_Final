@@ -1,139 +1,59 @@
-name: Build APK
+name: Build Original Ibb Explore APK
+
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare app
+
+      - name: Extract original project
         run: |
-          python3 << 'PY'
-          import zipfile, glob, os, shutil
-          zips = glob.glob('*.jpg') + glob.glob('*.zip')
-          assert zips, 'No zip file found'
-          with zipfile.ZipFile(zips[0]) as z:
-              z.extractall('extracted')
-          indexes = []
-          for root, dirs, files in os.walk('extracted'):
-              if 'index.html' in files:
-                  indexes.append(root)
-          assert indexes, 'index.html not found'
-          src = min(indexes, key=lambda p: p.count(os.sep))
-          dst = 'app/src/main/assets/www'
-          os.makedirs(os.path.dirname(dst), exist_ok=True)
-          shutil.copytree(src, dst)
-          os.makedirs('app/src/main/java/com/malek/ibbexplore', exist_ok=True)
-          files = {
-          'settings.gradle': """pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
-          rootProject.name = 'IbbExplore'
-          include ':app'
-          """,
-          'build.gradle': """plugins { id 'com.android.application' version '8.5.2' apply false }
-          """,
-          'app/build.gradle': """plugins { id 'com.android.application' }
-          android {
-              namespace 'com.malek.ibbexplore'
-              compileSdk 34
-              defaultConfig {
-                  applicationId 'com.malek.ibbexplore'
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
-              }
-              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-          }
-          """,
-          'app/src/main/AndroidManifest.xml': '''<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-              <uses-permission android:name="android.permission.CAMERA"/>
-              <application android:label="اكتشف إب" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          ''',
-          'app/src/main/java/com/malek/ibbexplore/MainActivity.java': '''package com.malek.ibbexplore;
-          import android.app.Activity;
-          import android.content.Intent;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.webkit.*;
-          public class MainActivity extends Activity {
-              private WebView web;
-              private ValueCallback<Uri[]> upload;
-              protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  web = new WebView(this);
-                  setContentView(web);
-          web.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;});
-                  WebSettings s = web.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setDatabaseEnabled(true);
-                  s.setGeolocationEnabled(true);
-                  s.setAllowFileAccess(true);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  web.setWebViewClient(new WebViewClient() {
-                      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                          String u = r.getUrl().toString();
-                          if (u.startsWith("tel:") || u.startsWith("mailto:") || u.startsWith("geo:") || u.contains("wa.me") || u.contains("whatsapp")) {
-                              try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) {}
-                              return true;
-                          }
-                          return false;
-                      }
-                  });
-                  web.setWebChromeClient(new WebChromeClient() {
-                      public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback c) { c.invoke(o, true, false); }
-                      public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                          upload = cb;
-                          Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                          i.setType("image/*");
-                          i.addCategory(Intent.CATEGORY_OPENABLE);
-                          try { startActivityForResult(Intent.createChooser(i, "اختر صورة"), 1); return true; }
-                          catch (Exception e) { upload = null; return false; }
-                      }
-                  });
-                  if (b == null) web.loadUrl("file:///android_asset/www/index.html");
-                  else web.restoreState(b);
-              }
-              protected void onActivityResult(int req, int res, Intent data) {
-                  if (req == 1 && upload != null) {
-                      Uri[] result = null;
-                      if (res == RESULT_OK && data != null && data.getData() != null) result = new Uri[]{data.getData()};
-                      upload.onReceiveValue(result);
-                      upload = null;
-                  }
-              }
-              protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
-              public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-          }
-          '''
-          }
-          for path, content in files.items():
-              os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
-              with open(path, 'w', encoding='utf-8') as f:
-                  f.write(content)
-          print('Prepared from', src)
+          python3 - <<'PY'
+          import glob, zipfile, os
+
+          archives = glob.glob('*.zip')
+          assert archives, 'لم يتم العثور على حزمة ZIP'
+
+          assert len(archives) == 1, 'يوجد أكثر من ملف ZIP'
+
+          with zipfile.ZipFile(archives[0]) as z:
+              z.extractall('original_project')
+
+          print('تم استخراج المشروع الأصلي دون تعديل ملفاته')
           PY
+
+      - name: Locate Android project
+        run: |
+          GRADLEW=$(find original_project -type f -name gradlew | head -n 1)
+          test -n "$GRADLEW"
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          chmod +x "$GRADLEW"
+
       - name: Build APK
-        run: gradle assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: Ibb-Explore-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Ibb-eXplore-Original-APK
+          path: original_project/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
