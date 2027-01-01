@@ -80,6 +80,7 @@ jobs:
                   super.onCreate(b);
                   web = new WebView(this);
                   setContentView(web);
+          web.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(0,i.getSystemWindowInsetTop(),0,i.getSystemWindowInsetBottom());return i;});
                   WebSettings s = web.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
